@@ -14,7 +14,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$RepoName = "nomination-printer",
+    [string]$RepoName = "Staff-Nominations",
     [switch]$Private
 )
 
@@ -61,6 +61,21 @@ if ($pending) {
     Ok "Changes committed"
 } else {
     Ok "Nothing new to commit"
+}
+
+# --- rename migration ----------------------------------------------------------
+# If this folder is already linked to a repo with a different name, rename it on
+# GitHub (keeps history, settings and Pages) and point the local remote at it.
+$originUrl = git remote get-url origin 2>$null
+if ($LASTEXITCODE -eq 0 -and $originUrl -match "github\.com[:/]$owner/([^/]+?)(\.git)?/?$") {
+    $currentName = $Matches[1]
+    if ($currentName -ne $RepoName) {
+        Step "Renaming repository $owner/$currentName -> $owner/$RepoName"
+        gh repo rename $RepoName -R "$owner/$currentName" --yes
+        if ($LASTEXITCODE -ne 0) { Fail "Rename failed. You can rename manually at https://github.com/$owner/$currentName/settings" }
+        git remote set-url origin "https://github.com/$owner/$RepoName.git"
+        Ok "Renamed (old repo URL now redirects to the new one)"
+    }
 }
 
 # --- create or push to GitHub repo -------------------------------------------

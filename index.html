@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#b45309">
+<meta name="description" content="Create double-sided staff nomination sheets — names on the front, messages on the back, perfectly aligned for duplex printing.">
+<title>Nomination Printer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  :root {
+    --accent: #b45309; --accent-light: #fef3c7; --accent-fg: #b45309;
+    --ink: #1f2937; --border: #e5e7eb; --bg: #f9fafb; --card: #ffffff;
+    --muted: #6b7280; --input-border: #d1d5db; --btn-hover: #f3f4f6;
+    --danger: #b91c1c; --danger-border: #fecaca;
+    --toast-bg: #1f2937; --toast-fg: #ffffff;
+  }
+  html[data-theme=dark] {
+    --accent: #d97706; --accent-light: #78350f; --accent-fg: #fcd34d;
+    --ink: #e5e7eb; --border: #374151; --bg: #111827; --card: #1f2937;
+    --muted: #9ca3af; --input-border: #4b5563; --btn-hover: #374151;
+    --danger: #f87171; --danger-border: #7f1d1d;
+    --toast-bg: #f9fafb; --toast-fg: #111827;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  #themeBtn { margin-left: auto; font-size: 16px; padding: 6px 12px; }
+  .layout { display: grid; grid-template-columns: 400px 1fr; gap: 20px; padding: 20px 24px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  input[type=text], textarea, select, input[type=number] {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--input-border); border-radius: 6px; font: inherit; font-size: 14px;
+    background: var(--bg); color: var(--ink);
+  }
+  textarea { resize: vertical; min-height: 70px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--input-border); background: var(--card); color: var(--ink); padding: 8px 14px; }
+  button:hover { background: var(--btn-hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: #92400e; }
+  button.danger { color: var(--danger); border-color: var(--danger-border); }
+  button.small { padding: 3px 8px; font-size: 12px; }
+  .nom-list { list-style: none; padding: 0; margin: 12px 0 0; max-height: 320px; overflow-y: auto; }
+  .nom-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 6px; background: var(--card); }
+  .nom-list li.editing { border-color: var(--accent); background: var(--accent-light); }
+  .nom-list .num { background: var(--accent-light); color: var(--accent-fg); font-weight: 700; font-size: 12px; border-radius: 4px; padding: 2px 7px; margin-top: 2px; }
+  .nom-list .info { flex: 1; min-width: 0; }
+  .nom-list .n { font-weight: 600; font-size: 14px; }
+  .nom-list .m { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .export-btns { display: flex; gap: 10px; margin-top: 4px; }
+  .export-btns button { flex: 1; padding: 12px; font-weight: 600; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .hint b { color: var(--accent-fg); }
+  /* Preview — pages always look like white paper, even in dark mode */
+  .sheets { display: flex; flex-direction: column; gap: 24px; }
+  .sheet-pair { display: flex; gap: 16px; flex-wrap: wrap; }
+  .page-wrap { flex: 1; min-width: 260px; max-width: 380px; }
+  .page-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 6px; }
+  .page-label .tag { background: var(--accent-light); color: var(--accent-fg); border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .page { background: #fff; color: #1f2937; border: 1px solid #d1d5db; box-shadow: 0 1px 4px rgba(0,0,0,.2); aspect-ratio: 210/297; display: grid; padding: 4.76%; }
+  .cell { border: 1px dashed #cbd5e1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 4px; overflow: hidden; position: relative; }
+  .cell .name { font-weight: 700; word-break: break-word; }
+  .cell .msg { word-break: break-word; }
+  .cell .behind { position: absolute; bottom: 2px; right: 4px; font-size: 9px; color: #94a3b8; font-style: italic; }
+  .cell.empty { background: repeating-linear-gradient(45deg,#fafafa,#fafafa 6px,#f3f4f6 6px,#f3f4f6 12px); }
+  .empty-state { color: var(--muted); text-align: center; padding: 60px 20px; border: 2px dashed var(--border); border-radius: 10px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--toast-bg); color: var(--toast-fg); padding: 10px 18px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 10; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>&#127942; Nomination Printer</h1>
+  <span class="sub">Front side: names &middot; Back side: messages &middot; correctly aligned for double-sided printing</span>
+  <button id="themeBtn" onclick="toggleTheme()" title="Toggle dark mode">&#127769;</button>
+</header>
+
+<div class="layout">
+  <div>
+    <div class="panel">
+      <h2>Add nomination</h2>
+      <label for="nomName">Name</label>
+      <input type="text" id="nomName" placeholder="e.g. Sarah Thompson">
+      <label for="nomMsg">Message</label>
+      <textarea id="nomMsg" placeholder="e.g. Thank you for going above and beyond..."></textarea>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button class="primary" id="addBtn" onclick="addOrSave()">Add nomination</button>
+        <button id="cancelEditBtn" onclick="cancelEdit()" style="display:none;">Cancel</button>
+      </div>
+      <ul class="nom-list" id="nomList"></ul>
+      <div id="listActions" style="display:none; margin-top:8px;">
+        <button class="small danger" onclick="clearAll()">Clear all</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Table layout</h2>
+      <div class="row3">
+        <div>
+          <label for="rows">Rows per page</label>
+          <input type="number" id="rows" min="1" max="8" value="2" onchange="settingsChanged()">
+        </div>
+        <div>
+          <label for="cols">Columns per page</label>
+          <input type="number" id="cols" min="1" max="4" value="2" onchange="settingsChanged()">
+        </div>
+        <div>
+          <label for="flipEdge">Duplex flip</label>
+          <select id="flipEdge" onchange="settingsChanged()">
+            <option value="long" selected>Long edge</option>
+            <option value="short">Short edge</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label for="nameSize">Name text size</label>
+          <select id="nameSize" onchange="settingsChanged()">
+            <option value="18">Small</option>
+            <option value="28" selected>Medium</option>
+            <option value="40">Large</option>
+          </select>
+        </div>
+        <div>
+          <label for="msgSize">Message text size</label>
+          <select id="msgSize" onchange="settingsChanged()">
+            <option value="10">Small</option>
+            <option value="13" selected>Medium</option>
+            <option value="16">Large</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint">
+        <b>Long edge</b> is the default on most printers for portrait A4 (pages flip like a book).
+        If your printer flips on the <b>short edge</b> (like a notepad), choose that instead &mdash; the app mirrors the back page accordingly so every message lands behind the correct name.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Export (A4, double-sided)</h2>
+      <div class="export-btns">
+        <button class="primary" onclick="exportPDF()">&#128196; PDF</button>
+        <button class="primary" onclick="exportWord()">&#128221; Word</button>
+      </div>
+      <div class="hint">Pages come out in printing order: Front 1, Back 1, Front 2, Back 2&hellip;
+        When printing, choose <b>double-sided</b> and match the flip setting above.
+        The dashed lines are cut guides.</div>
+    </div>
+  </div>
+
+  <div>
+    <div class="page-label" style="margin-bottom:10px;">Live preview &mdash; the small grey label on each back cell shows whose name is printed behind it, so you can verify the pairing.</div>
+    <div class="sheets" id="preview"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let noms = [];
+let editIndex = -1;
+
+// ---------- theme ----------
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.getElementById('themeBtn').innerHTML = t === 'dark' ? '&#9728;&#65039;' : '&#127769;';
+  const meta = document.querySelector('meta[name=theme-color]');
+  if (meta) meta.content = t === 'dark' ? '#111827' : '#b45309';
+}
+let theme = 'light';
+try {
+  theme = localStorage.getItem('nom-theme') ||
+    (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+} catch (e) {}
+function toggleTheme() {
+  theme = theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem('nom-theme', theme); } catch (e) {}
+  applyTheme(theme);
+}
+
+// ---------- persistence ----------
+try {
+  const saved = localStorage.getItem('nominations-v1');
+  if (saved) noms = JSON.parse(saved);
+} catch (e) {}
+function persist() {
+  try { localStorage.setItem('nominations-v1', JSON.stringify(noms)); } catch (e) {}
+}
+
+// ---------- settings ----------
+function getSettings() {
+  return {
+    rows: clamp(parseInt(document.getElementById('rows').value) || 2, 1, 8),
+    cols: clamp(parseInt(document.getElementById('cols').value) || 2, 1, 4),
+    flip: document.getElementById('flipEdge').value,
+    nameSize: parseInt(document.getElementById('nameSize').value),
+    msgSize: parseInt(document.getElementById('msgSize').value)
+  };
+}
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+function settingsChanged() { render(); }
+
+// ---------- CRUD ----------
+function addOrSave() {
+  const name = document.getElementById('nomName').value.trim();
+  const msg = document.getElementById('nomMsg').value.trim();
+  if (!name) { toast('Please enter a name'); return; }
+  if (!msg) { toast('Please enter a message'); return; }
+  if (editIndex >= 0) { noms[editIndex] = { name, msg }; editIndex = -1; toast('Nomination updated'); }
+  else { noms.push({ name, msg }); toast('Nomination added'); }
+  document.getElementById('nomName').value = '';
+  document.getElementById('nomMsg').value = '';
+  document.getElementById('addBtn').textContent = 'Add nomination';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+  persist(); render();
+  document.getElementById('nomName').focus();
+}
+function editNom(i) {
+  editIndex = i;
+  document.getElementById('nomName').value = noms[i].name;
+  document.getElementById('nomMsg').value = noms[i].msg;
+  document.getElementById('addBtn').textContent = 'Save changes';
+  document.getElementById('cancelEditBtn').style.display = '';
+  render();
+  document.getElementById('nomName').focus();
+}
+function cancelEdit() {
+  editIndex = -1;
+  document.getElementById('nomName').value = '';
+  document.getElementById('nomMsg').value = '';
+  document.getElementById('addBtn').textContent = 'Add nomination';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+  render();
+}
+function deleteNom(i) {
+  if (!confirm('Delete nomination for "' + noms[i].name + '"?')) return;
+  noms.splice(i, 1);
+  if (editIndex === i) cancelEdit();
+  persist(); render();
+}
+function moveNom(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= noms.length) return;
+  [noms[i], noms[j]] = [noms[j], noms[i]];
+  persist(); render();
+}
+function clearAll() {
+  if (!confirm('Delete ALL nominations?')) return;
+  noms = []; cancelEdit(); persist(); render();
+}
+
+// ---------- core pairing logic ----------
+// Front cell (r,c) sits behind back cell:
+//   long-edge flip  (portrait): same row, mirrored column
+//   short-edge flip (portrait): mirrored row, same column
+function backIndexFor(frontIndex, rows, cols, flip) {
+  const r = Math.floor(frontIndex / cols), c = frontIndex % cols;
+  return flip === 'long' ? r * cols + (cols - 1 - c) : (rows - 1 - r) * cols + c;
+}
+function paginate() {
+  const s = getSettings();
+  const perPage = s.rows * s.cols;
+  const sheets = [];
+  for (let start = 0; start < Math.max(noms.length, 1); start += perPage) {
+    const chunk = noms.slice(start, start + perPage);
+    if (chunk.length === 0) break;
+    const front = new Array(perPage).fill(null); // names, in reading order
+    const back = new Array(perPage).fill(null);  // messages, positioned so they land behind their name
+    chunk.forEach((nom, k) => {
+      front[k] = nom;
+      back[backIndexFor(k, s.rows, s.cols, s.flip)] = nom;
+    });
+    sheets.push({ front, back });
+  }
+  return { sheets, s };
+}
+
+// ---------- rendering ----------
+function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+
+function render() {
+  // list
+  const list = document.getElementById('nomList');
+  list.innerHTML = noms.map((n, i) => `
+    <li class="${i === editIndex ? 'editing' : ''}">
+      <span class="num">${i + 1}</span>
+      <div class="info"><div class="n">${esc(n.name)}</div><div class="m">${esc(n.msg)}</div></div>
+      <button class="small" title="Move up" onclick="moveNom(${i},-1)">&#9650;</button>
+      <button class="small" title="Move down" onclick="moveNom(${i},1)">&#9660;</button>
+      <button class="small" onclick="editNom(${i})">Edit</button>
+      <button class="small danger" onclick="deleteNom(${i})">&#10005;</button>
+    </li>`).join('');
+  document.getElementById('listActions').style.display = noms.length ? '' : 'none';
+
+  // preview
+  const prev = document.getElementById('preview');
+  if (!noms.length) {
+    prev.innerHTML = '<div class="empty-state">Add your first nomination on the left to see a print preview here.</div>';
+    return;
+  }
+  const { sheets, s } = paginate();
+  const gridStyle = `grid-template-rows:repeat(${s.rows},1fr);grid-template-columns:repeat(${s.cols},1fr);`;
+  // preview font scale: page preview ~ 1/3 of real size
+  const nameFS = Math.max(9, s.nameSize * 0.45), msgFS = Math.max(7, s.msgSize * 0.6);
+  prev.innerHTML = sheets.map((sheet, si) => `
+    <div class="sheet-pair">
+      <div class="page-wrap">
+        <div class="page-label">Sheet ${si + 1} &mdash; Front <span class="tag">names</span></div>
+        <div class="page" style="${gridStyle}">
+          ${sheet.front.map(n => n
+            ? `<div class="cell"><div class="name" style="font-size:${nameFS}px">${esc(n.name)}</div></div>`
+            : `<div class="cell empty"></div>`).join('')}
+        </div>
+      </div>
+      <div class="page-wrap">
+        <div class="page-label">Sheet ${si + 1} &mdash; Back <span class="tag">messages (${s.flip}-edge flip)</span></div>
+        <div class="page" style="${gridStyle}">
+          ${sheet.back.map(n => n
+            ? `<div class="cell"><div class="msg" style="font-size:${msgFS}px">${esc(n.msg)}</div><div class="behind">&#8617; behind: ${esc(n.name)}</div></div>`
+            : `<div class="cell empty"></div>`).join('')}
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+// ---------- PDF export ----------
+function exportPDF() {
+  if (!noms.length) { toast('Add at least one nomination first'); return; }
+  if (!window.jspdf) { toast('PDF library did not load — check your internet connection, or use Word export (works offline)'); return; }
+  const { sheets, s } = paginate();
+  const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const PW = 210, PH = 297, M = 10;
+  const cw = (PW - 2 * M) / s.cols, ch = (PH - 2 * M) / s.rows;
+
+  function drawGrid() {
+    doc.setDrawColor(180); doc.setLineWidth(0.2); doc.setLineDashPattern([2, 2], 0);
+    for (let r = 0; r <= s.rows; r++) doc.line(M, M + r * ch, PW - M, M + r * ch);
+    for (let c = 0; c <= s.cols; c++) doc.line(M + c * cw, M, M + c * cw, PH - M);
+    doc.setLineDashPattern([], 0);
+  }
+  function drawCellText(idx, text, fontSize, bold) {
+    const r = Math.floor(idx / s.cols), c = idx % s.cols;
+    const cx = M + c * cw + cw / 2, cyTop = M + r * ch;
+    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    let fs = fontSize, lines, lh;
+    // shrink to fit if needed
+    do {
+      doc.setFontSize(fs);
+      lines = doc.splitTextToSize(text, cw - 10);
+      lh = fs * 0.3528 * 1.25; // pt -> mm with line spacing
+      if (lines.length * lh <= ch - 8) break;
+      fs -= 1;
+    } while (fs > 6);
+    const totalH = lines.length * lh;
+    let y = cyTop + (ch - totalH) / 2 + lh * 0.8;
+    doc.setTextColor(30);
+    lines.forEach(line => { doc.text(line, cx, y, { align: 'center' }); y += lh; });
+  }
+
+  sheets.forEach((sheet, si) => {
+    if (si > 0) doc.addPage();
+    drawGrid();
+    sheet.front.forEach((n, i) => { if (n) drawCellText(i, n.name, s.nameSize, true); });
+    doc.addPage();
+    drawGrid();
+    sheet.back.forEach((n, i) => { if (n) drawCellText(i, n.msg, s.msgSize, false); });
+  });
+  doc.save('nominations.pdf');
+  toast('PDF downloaded — print double-sided, ' + s.flip + '-edge flip');
+}
+
+// ---------- Word export (.doc via HTML, works offline) ----------
+function exportWord() {
+  if (!noms.length) { toast('Add at least one nomination first'); return; }
+  const { sheets, s } = paginate();
+  const cellH = (277 / s.rows).toFixed(1); // mm of usable height (297 - 2x10 margins)
+  function table(cells, isFront) {
+    let html = `<table style="border-collapse:collapse;width:100%;table-layout:fixed;" width="100%">`;
+    for (let r = 0; r < s.rows; r++) {
+      html += '<tr>';
+      for (let c = 0; c < s.cols; c++) {
+        const n = cells[r * s.cols + c];
+        const content = n
+          ? (isFront
+            ? `<b style="font-size:${s.nameSize}pt;">${esc(n.name)}</b>`
+            : `<span style="font-size:${s.msgSize}pt;">${esc(n.msg).replace(/\n/g, '<br>')}</span>`)
+          : '&nbsp;';
+        html += `<td align="center" valign="middle" style="border:1px dashed #999;height:${cellH}mm;padding:6pt;text-align:center;vertical-align:middle;">${content}</td>`;
+      }
+      html += '</tr>';
+    }
+    return html + '</table>';
+  }
+  let body = '';
+  sheets.forEach((sheet, si) => {
+    if (si > 0) body += `<br clear="all" style="page-break-before:always;mso-break-type:page-break;">`;
+    body += table(sheet.front, true);
+    body += `<br clear="all" style="page-break-before:always;mso-break-type:page-break;">`;
+    body += table(sheet.back, false);
+  });
+  const docHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><title>Nominations</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>
+@page Section1 { size:210mm 297mm; margin:10mm 10mm 10mm 10mm; mso-page-orientation:portrait; }
+div.Section1 { page:Section1; }
+body { font-family:Calibri,Arial,sans-serif; }
+</style></head>
+<body><div class="Section1">${body}</div></body></html>`;
+  const blob = new Blob(['﻿' + docHtml], { type: 'application/msword' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'nominations.doc';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('Word file downloaded — print double-sided, ' + s.flip + '-edge flip');
+}
+
+// ---------- misc ----------
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+document.getElementById('nomName').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); document.getElementById('nomMsg').focus(); }
+});
+
+applyTheme(theme);
+render();
+
+// ---------- PWA ----------
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
